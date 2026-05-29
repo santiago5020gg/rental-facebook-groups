@@ -11,8 +11,10 @@ function getColombiaTimestamp(): string {
   return `${co.getFullYear()}-${pad(co.getMonth() + 1)}-${pad(co.getDate())}-${pad(co.getHours())}-${pad(co.getMinutes())}-${pad(co.getSeconds())}`;
 }
 
-async function startApifyRun(actorId: string, input: Record<string, unknown>, token: string) {
-  const res = await fetch(`${APIFY_API_BASE}/acts/${actorId}/runs?token=${token}`, {
+async function startApifyRun(actorId: string, input: Record<string, unknown>, token: string, timeoutSecs?: number) {
+  const params = new URLSearchParams({ token });
+  if (timeoutSecs) params.set("timeout", String(timeoutSecs));
+  const res = await fetch(`${APIFY_API_BASE}/acts/${actorId}/runs?${params}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -28,7 +30,11 @@ async function pollApifyRun(runId: string, token: string, maxWaitMs = 300000): P
   const start = Date.now();
   while (Date.now() - start < maxWaitMs) {
     const res = await fetch(`${APIFY_API_BASE}/actor-runs/${runId}?token=${token}`);
-    if (!res.ok) throw new Error(`Apify poll failed (${res.status})`);
+    if (!res.ok) {
+      // Transient errors (502, 503, 429) — retry instead of failing
+      await new Promise((r) => setTimeout(r, 5000));
+      continue;
+    }
     const data = await res.json();
     const status = data.data?.status;
     if (status === "SUCCEEDED") return data.data;
@@ -98,6 +104,12 @@ export async function POST(request: NextRequest) {
   const tipoPropiedad = filters?.tipoPropiedad || { apartamentos: false, apartaestudios: false, habitaciones: false };
   const ubicacion = filters?.ubicacion || "";
   const maxPosts = filters?.cantidadPostsPorGrupo || 100;
+  const fechaMinutosTotales: number = filters?.fechaMinutosTotales || 0;
+
+  let timeFrame: string | undefined;
+  if (fechaMinutosTotales > 0) {
+    timeFrame = `${fechaMinutosTotales} minutes`;
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -117,23 +129,28 @@ export async function POST(request: NextRequest) {
             controller.close();
             return;
           }
+          groupUrls = groupUrls.slice(0, 5);
           send({ step: "discovered", message: `${groupUrls.length} grupos encontrados`, groups: groupUrls });
         }
 
         send({ step: "scraping", message: `Extrayendo publicaciones de ${groupUrls.length} grupo(s)...` });
 
         const startUrls = groupUrls.map((url: string) => ({ url }));
-        const runData = await startApifyRun("apify~facebook-groups-scraper", {
+        const scraperInput: Record<string, unknown> = {
           startUrls,
           maxPosts: maxPosts,
           maxComments: 0,
-        }, token);
+        };
+        if (timeFrame) {
+          scraperInput.timeFrame = timeFrame;
+        }
+        const runData = await startApifyRun("apify~facebook-groups-scraper", scraperInput, token, 600);
 
         const runId = runData.data?.id;
         if (!runId) throw new Error("No run ID from Facebook Groups Scraper");
 
         send({ step: "polling", message: "Esperando resultados de Apify..." });
-        const completedRun = await pollApifyRun(runId, token);
+        const completedRun = await pollApifyRun(runId, token, 660000);
 
         send({ step: "downloading", message: "Descargando publicaciones..." });
         const posts = await getDatasetItems(completedRun.defaultDatasetId, token);

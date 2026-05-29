@@ -43,7 +43,7 @@ export default function ResultsTable({ results, totalMatches }: ResultsTableProp
                     href={result.whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 hover:underline"
+                    className="text-blue-600 visited:text-purple-600 hover:underline"
                   >
                     {result.phone}
                   </a>
@@ -62,7 +62,7 @@ export default function ResultsTable({ results, totalMatches }: ResultsTableProp
                     href={result.postUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 hover:underline"
+                    className="text-blue-600 visited:text-purple-600 hover:underline"
                   >
                     Ver publicación
                   </a>

@@ -19,7 +19,9 @@ export default function Home() {
   const [bano, setBano] = useState(false);
   const [lavanderia, setLavanderia] = useState(false);
   const [serviciosPublicos, setServiciosPublicos] = useState(false);
-  const [fechaPublicacion, setFechaPublicacion] = useState("cualquier_fecha");
+  const [fechaDias, setFechaDias] = useState(0);
+  const [fechaHoras, setFechaHoras] = useState(0);
+  const [fechaMinutos, setFechaMinutos] = useState(0);
   const [numeroResultados, setNumeroResultados] = useState("10");
   const [cantidadPostsPorGrupo, setCantidadPostsPorGrupo] = useState("100");
   const [status, setStatus] = useState("Listo para buscar.");
@@ -28,6 +30,7 @@ export default function Home() {
   const [totalMatches, setTotalMatches] = useState(0);
   const [isKeywordSearching, setIsKeywordSearching] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [isRecovering, setIsRecovering] = useState(false);
 
   useEffect(() => {
     if (useExistingJson) {
@@ -73,7 +76,7 @@ export default function Home() {
           lavanderia,
           serviciosPublicos,
         },
-        fechaPublicacion,
+        fechaMinutosTotales: fechaDias * 24 * 60 + fechaHoras * 60 + fechaMinutos,
         numeroResultados: Number(numeroResultados) || 10,
         cantidadPostsPorGrupo: Number(cantidadPostsPorGrupo) || 100,
       },
@@ -133,7 +136,7 @@ export default function Home() {
         ubicacion,
         presupuestoMaximo: presupuestoMaximo ? Number(presupuestoMaximo) : null,
         servicios: { banoPrivado, bano, lavanderia, serviciosPublicos },
-        fechaPublicacion,
+        fechaMinutosTotales: fechaDias * 24 * 60 + fechaHoras * 60 + fechaMinutos,
         numeroResultados: Number(numeroResultados) || 40,
       };
 
@@ -175,6 +178,7 @@ export default function Home() {
         },
         ubicacion,
         cantidadPostsPorGrupo: Number(cantidadPostsPorGrupo) || 100,
+        fechaMinutosTotales: fechaDias * 24 * 60 + fechaHoras * 60 + fechaMinutos,
       },
     };
 
@@ -214,6 +218,26 @@ export default function Home() {
       setStatus("Error de conexión.");
     } finally {
       setIsExtracting(false);
+    }
+  };
+
+  const handleRecover = async () => {
+    setIsRecovering(true);
+    setStatus("Recuperando último resultado de Apify...");
+    try {
+      const res = await fetch("/api/recover", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setStatus(
+          `Recuperado: ${data.totalPosts} publicaciones guardadas en ${data.filename}`
+        );
+      } else {
+        setStatus(data.error || "Error al recuperar.");
+      }
+    } catch {
+      setStatus("Error de conexión.");
+    } finally {
+      setIsRecovering(false);
     }
   };
 
@@ -437,27 +461,45 @@ export default function Home() {
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">
-              Fecha de Publicación:
+              Publicaciones de los últimos:
             </label>
-            <select
-              value={fechaPublicacion}
-              onChange={(e) => setFechaPublicacion(e.target.value)}
-              className="w-full border border-gray-300 rounded p-2"
-            >
-              <option value="cualquier_fecha">Cualquier fecha</option>
-              <option value="ultimas_24h">Últimas 24 horas</option>
-              <option value="1_dia">Hace 1 día</option>
-              <option value="2_dias">Hace 2 días</option>
-              <option value="3_dias">Hace 3 días</option>
-              <option value="4_dias">Hace 4 días</option>
-              <option value="5_dias">Hace 5 días</option>
-              <option value="6_dias">Hace 6 días</option>
-              <option value="1_semana">Hace 1 semana</option>
-              <option value="2_semanas">Hace 2 semanas</option>
-              <option value="3_semanas">Hace 3 semanas</option>
-              <option value="1_mes">Hace 1 mes</option>
-              <option value="2_meses">Hace 2 meses</option>
-            </select>
+            <p className="text-xs text-gray-500 mb-2">
+              Deja todo en 0 para cualquier fecha.
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  value={fechaDias}
+                  onChange={(e) => setFechaDias(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 border border-gray-300 rounded p-2 text-center"
+                />
+                <span className="text-sm">días</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={fechaHoras}
+                  onChange={(e) => setFechaHoras(Math.min(23, Math.max(0, Number(e.target.value) || 0)))}
+                  className="w-16 border border-gray-300 rounded p-2 text-center"
+                />
+                <span className="text-sm">horas</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={fechaMinutos}
+                  onChange={(e) => setFechaMinutos(Math.min(59, Math.max(0, Number(e.target.value) || 0)))}
+                  className="w-16 border border-gray-300 rounded p-2 text-center"
+                />
+                <span className="text-sm">minutos</span>
+              </div>
+            </div>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">
@@ -519,6 +561,17 @@ export default function Home() {
           }`}
         >
           {isExtracting ? "Extrayendo..." : "Extraer publicaciones de facebook"}
+        </button>
+        <button
+          onClick={handleRecover}
+          disabled={isRecovering}
+          className={`font-semibold px-6 py-2 rounded ${
+            isRecovering
+              ? "bg-purple-400 opacity-70 cursor-not-allowed text-white"
+              : "bg-purple-500 hover:bg-purple-600 text-white"
+          }`}
+        >
+          {isRecovering ? "Recuperando..." : "Recuperar último resultado"}
         </button>
         <button
           onClick={handleStop}

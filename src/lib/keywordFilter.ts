@@ -34,7 +34,7 @@ export interface FilterParams {
     lavanderia: boolean;
     serviciosPublicos: boolean;
   };
-  fechaPublicacion: string;
+  fechaMinutosTotales: number;
   numeroResultados: number;
 }
 
@@ -105,24 +105,9 @@ function isSeeking(normalizedText: string): boolean {
   return SEEKING_PATTERNS.some((pattern) => pattern.test(normalizedText));
 }
 
-function getDateCutoff(fechaPublicacion: string): number | null {
-  const durations: Record<string, number> = {
-    ultimas_24h: 24 * 60 * 60 * 1000,
-    "1_dia": 24 * 60 * 60 * 1000,
-    "2_dias": 2 * 24 * 60 * 60 * 1000,
-    "3_dias": 3 * 24 * 60 * 60 * 1000,
-    "4_dias": 4 * 24 * 60 * 60 * 1000,
-    "5_dias": 5 * 24 * 60 * 60 * 1000,
-    "6_dias": 6 * 24 * 60 * 60 * 1000,
-    "1_semana": 7 * 24 * 60 * 60 * 1000,
-    "2_semanas": 14 * 24 * 60 * 60 * 1000,
-    "3_semanas": 21 * 24 * 60 * 60 * 1000,
-    "1_mes": 30 * 24 * 60 * 60 * 1000,
-    "2_meses": 60 * 24 * 60 * 60 * 1000,
-  };
-  const duration = durations[fechaPublicacion];
-  if (!duration) return null;
-  return Date.now() - duration;
+function getDateCutoff(fechaMinutosTotales: number): number | null {
+  if (fechaMinutosTotales <= 0) return null;
+  return Date.now() - fechaMinutosTotales * 60 * 1000;
 }
 
 function matchesPropertyType(
@@ -308,7 +293,7 @@ function buildWhatsAppUrl(phone: string, postUrl: string): string {
 }
 
 export function filterPosts(posts: RawPost[], params: FilterParams): FilterResult {
-  const dateCutoff = getDateCutoff(params.fechaPublicacion);
+  const dateCutoff = getDateCutoff(params.fechaMinutosTotales);
   const anyPropertyTypeChecked =
     params.tipoPropiedad.apartamentos ||
     params.tipoPropiedad.apartaestudios ||
